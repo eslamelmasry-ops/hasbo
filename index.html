@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>الأستاذ حسبو – Hasbo Calculator</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="theme-color" content="#f7c948">
+<meta name="claude:search" content="آلة حاسبة كوميدية عربية وإنجليزية للموبايل، فيها وضع علمي وشريط حسابات وثلاث شخصيات تعلق على العمليات. Comedy scientific calculator with characters.">
+<style>
+:root{color-scheme:light;--bg:#f7c948;--ink:#1d2b3a;--key:#fffdf4;--op:#ef6f6c;--eq:#7bd88f;--sci:#bfe3f0}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#2d3746;--ink:#f3f0e4;--key:#3d495c;--op:#a8423f;--eq:#2f7d46;--sci:#2b5d6e}}
+:root{box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,sans-serif}
+main{max-width:420px;margin:auto;padding:10px}
+.bar{display:flex;gap:6px}
+.bar>*{flex:1;min-width:0;min-height:40px;font:inherit;background:var(--key);color:var(--ink);border:2px solid var(--ink);border-radius:10px}
+#talk{margin:10px 0;padding:10px;min-height:72px;background:var(--key);border:2px solid var(--ink);border-radius:16px;font-weight:700;display:flex;align-items:center}
+#screen{direction:ltr;text-align:right;background:#111b27;color:#b8f2c9;border-radius:12px;padding:12px;font-size:2rem;overflow-x:auto;white-space:nowrap}
+.pad{direction:ltr;display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:10px}
+.pad button{min-height:54px;font-size:1.4rem;font-weight:700;color:var(--ink);background:var(--key);border:2px solid var(--ink);border-radius:12px;touch-action:manipulation}
+#sci button{min-height:42px;font-size:1rem;background:var(--sci)}
+.pad .op{background:var(--op)}
+.pad .eq{grid-column:span 4;background:var(--eq)}
+#hist{direction:ltr;list-style:none;padding:0;max-height:200px;overflow:auto}
+#hist button{width:100%;text-align:left;font:inherit;background:none;color:inherit;border:0;border-bottom:1px solid var(--ink);padding:10px 4px}
+.bar{margin-top:8px}
+details{margin-top:10px;border:2px solid var(--ink);border-radius:12px;padding:8px;background:var(--key)}
+details input,details select{width:100%;font:inherit;font-size:1.1rem;padding:8px;margin-top:6px}
+#ins{white-space:pre-line;font-weight:700;margin:8px 0 0}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<div class="bar"><select id="who" aria-label="الشخصية"></select><input id="name" maxlength="15" placeholder="اسمك"><select id="sex" aria-label="ولد أو بنت"></select><button id="lang"></button><button id="mode">علمي</button></div>
+<div id="talk" aria-live="polite"></div>
+<div id="screen">0</div>
+<div class="pad" id="sci" hidden></div>
+<div class="pad" id="pad"></div>
+<div class="bar"><input id="vat" type="number" inputmode="decimal" min="0" max="100" aria-label="نسبة الضريبة %"><button id="addv"></button><button id="subv"></button><button id="snd"></button></div>
+<details><summary id="insT"></summary><select id="year"><option>2027</option><option>2026</option></select><input id="wage" type="number" inputmode="decimal"><p id="ins"></p></details>
+<ul id="hist"></ul>
+</main>
+<script>
+const $=i=>document.getElementById(i);
+let st={p:0,n:"",en:false,f:false},hist=[],expr="",done=false,turn=0;
+try{Object.assign(st,JSON.parse(localStorage.getItem("hasbo")||"{}"))}catch(e){}
+const save=()=>{try{localStorage.setItem("hasbo",JSON.stringify(st))}catch(e){}};
+const L={
+ar:{who:["الأستاذ حسبو","ماما إينا","مستر مصري"],p:[
+{hi:"رجعت المصلحة. عايز إيه؟",go:["ماشي، كتبت.","وبعدين؟","على مهلك، أنا مش مستعجل."],ok:["اتفضل، وفوت علينا بكرة.","خلصت. فين الشاي بتاعي؟"],zero:"قسمة على صفر؟! إنت عايز تقفل المصلحة؟",bad:"اكتب الأرقام صح يا عم إسلام"},
+{hi:"تعالى يا حبيبي، أكلت الأول؟",go:["ماشي يا حبيبي.","كمّل، وأنا هحط الأكل.","ركز، ابن خالتك بيحسبها في دماغه."],ok:["طلعت أهي. قوم كل بقى.","شاطر يا ضنايا."],zero:"على صفر؟! هو أنا ربيتك على كده؟",bad:"اكتب الأرقام صح يا حبيبي."},
+{hi:"اقعد مكانك! طلّع ورقة وقلم.",go:["كمّل! مستني إيه؟","خطك في الأرقام محتاج شغل.","اللي ورا يسكت ويركز."],ok:["صح. المرة دي بس.","عشرة على عشرة، ما تتغرش."],zero:"على صفر؟! برة الفصل!",bad:"إيه ده؟ عيد من الأول!"}]},
+en:{who:["Mr. Hasbo","Mama Ina","Mr. Masry"],p:[
+{hi:"Back at the office? What now?",go:["Fine, I wrote it.","And then?","Take your time. I'm paid anyway."],ok:["Here. Come back tomorrow.","Done. Where's my tea?"],zero:"Divide by zero?! You'll shut us down!",bad:"Type your numbers properly!"},
+{hi:"Come here, sweetie. Did you eat?",go:["Okay, sweetie.","Go on, I'll set the table.","Your cousin does this in his head."],ok:["There. Now go eat.","My clever baby."],zero:"By zero?! Did I raise you like this?",bad:"Type it properly, sweetie."},
+{hi:"Sit down! Pop quiz.",go:["Continue! What are you waiting for?","Your numbers need work.","Silence in the back row."],ok:["Correct. This once.","Ten out of ten. Stay humble."],zero:"By zero?! Get out of class!",bad:"What is this? Start over!"}]}};
+const F={
+"رجعت المصلحة. عايز إيه؟":"رجعتي المصلحة. عايزة إيه؟",
+"على مهلك، أنا مش مستعجل.":"على مهلك، أنا مش مستعجل يا هانم.",
+"قسمة على صفر؟! إنت عايز تقفل المصلحة؟":"قسمة على صفر؟! إنتي عايزة تقفلي المصلحة؟",
+"اكتب الأرقام صح يا عم إسلام":"اكتبي الأرقام صح يا أبلة",
+"اتفضل، وفوت علينا بكرة.":"اتفضلي، وفوتي علينا بكرة.",
+"تعالى يا حبيبي، أكلت الأول؟":"تعالي يا حبيبتي، أكلتي الأول؟",
+"ماشي يا حبيبي.":"ماشي يا حبيبتي.",
+"كمّل، وأنا هحط الأكل.":"كمّلي، وأنا هحط الأكل.",
+"ركز، ابن خالتك بيحسبها في دماغه.":"ركزي، بنت خالتك بتحسبها في دماغها.",
+"طلعت أهي. قوم كل بقى.":"طلعت أهي. قومي كلي بقى.",
+"شاطر يا ضنايا.":"شاطرة يا ضنايا.",
+"على صفر؟! هو أنا ربيتك على كده؟":"على صفر؟! هو أنا ربيتِك على كده؟",
+"اكتب الأرقام صح يا حبيبي.":"اكتبي الأرقام صح يا حبيبتي.",
+"اقعد مكانك! طلّع ورقة وقلم.":"اقعدي مكانك! طلّعي ورقة وقلم.",
+"كمّل! مستني إيه؟":"كمّلي! مستنية إيه؟",
+"خطك في الأرقام محتاج شغل.":"خطِّك في الأرقام محتاج شغل.",
+"اللي ورا يسكت ويركز.":"اللي ورا تسكت وتركز.",
+"عشرة على عشرة، ما تتغرش.":"عشرة على عشرة، ما تتغريش.",
+"على صفر؟! برة الفصل!":"على صفر؟! برة الفصل يا آنسة!",
+"إيه ده؟ عيد من الأول!":"إيه ده؟ عيدي من الأول!"};
+const T=()=>L[st.en?"en":"ar"],P=()=>T().p[st.p];
+let ac;
+function note(type,from,to,start,len,vol){
+  const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime+start;
+  o.type=type;o.frequency.setValueAtTime(from,t);o.frequency.exponentialRampToValueAtTime(to,t+len);
+  g.gain.setValueAtTime(.001,t);g.gain.exponentialRampToValueAtTime(vol,t+.02);g.gain.exponentialRampToValueAtTime(.001,t+len);
+  o.connect(g).connect(ac.destination);o.start(t);o.stop(t+len);
+}
+function sound(kind){
+  if(st.m)return;
+  try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();ac.resume();
+    if(kind==="tap"){const f=300+Math.random()*500;note("sine",f,f*2,0,.08,.15)}
+    else if(kind==="bad"){[311,294,277].forEach((f,i)=>note("sawtooth",f,f*.97,i*.3,.28,.12));note("sawtooth",262,180,.9,.8,.14)}
+    else{note("square",180,60,0,.12,.2);[523,659,784].forEach((f,i)=>note("triangle",f,f,.14+i*.09,.12,.2));note("sine",2093,2093,.45,.5,.18);note("sine",2637,2637,.52,.5,.14)}
+  }catch(e){}
+}
+function insurance(){
+  const w=Number($("wage").value),n=$("year").value==="2027",en=st.en;
+  if(!(w>0)){$("ins").textContent="";return}
+  const b=Math.min(Math.max(w,n?3200:2700),n?19300:16700),a=b*(n?.115:.11),c=b*(n?.1925:.1875),f=v=>v.toFixed(2);
+  $("ins").textContent=(en?["Insured wage: ","Employee: ","Employer: ","Total: ","Estimate only. Egypt, private sector, standard category. Not an official tool."]:["أجر الاشتراك: ","حصة العامل: ","حصة صاحب العمل: ","الإجمالي: ","استرشادي: مصر، القطاع الخاص، الفئة العادية. مش جهة رسمية."]).map((x,i)=>x+([b,a,c,a+c][i]!==undefined?f([b,a,c,a+c][i]):"")).join("\n");
+}
+function tax(sign){
+  if(!full())return say("bad");
+  const k=1+(st.v??14)/100;
+  try{const r=sign>0?calc(expr)*k:calc(expr)/k;if(!isFinite(r))throw 0;
+    hist.unshift((sign>0?"+":"-")+(st.v??14)+"% ("+expr+") = "+fmt(r));expr=fmt(r);done=true;$("screen").textContent=expr;say("ok");sound();list();
+  }catch(e){say("bad")}
+}
+function say(k){if(k==="bad"||k==="zero")sound("bad");const v=P()[k],raw=Array.isArray(v)?v[turn++%v.length]:v,t=st.f&&!st.en&&F[raw]||raw;$("talk").textContent=(st.n?(st.en?st.n+", ":"يا "+st.n+"، "):"")+t}
+function calc(s){
+  const t=s.match(/\d*\.?\d+(?:e[+-]?\d+)?\.?|[-+×÷^()]/g)||[];let i=0;
+  const sum=()=>{let v=prod();while(t[i]==="+"||t[i]==="-")v=t[i++]==="+"?v+prod():v-prod();return v};
+  const prod=()=>{let v=signed();while(t[i]==="×"||t[i]==="÷")v=t[i++]==="×"?v*signed():v/signed();return v};
+  const signed=()=>{if(t[i]==="-"){i++;return -signed()}let v=atom();if(t[i]==="^"){i++;v=v**signed()}return v};
+  const atom=()=>{if(t[i]==="("){i++;const v=sum();if(t[i]===")")i++;return v}const v=parseFloat(t[i++]);if(isNaN(v))throw 0;return v};
+  const r=sum();if(i<t.length)throw 0;return r;
+}
+const fmt=v=>String(Number(v.toPrecision(12)));
+const rad=v=>v*Math.PI/180,round=v=>Number(v.toFixed(12));
+const fn={"√":Math.sqrt,"1/x":v=>1/v,"sin":v=>round(Math.sin(rad(v))),"cos":v=>round(Math.cos(rad(v))),"tan":v=>Math.abs(Math.cos(rad(v)))<1e-12?NaN:round(Math.tan(rad(v))),"log":Math.log10,"ln":Math.log,"n!":v=>{if(v<0||v>170||v%1)return NaN;let r=1;for(let i=2;i<=v;i++)r*=i;return r},"±":v=>-v};
+const full=()=>/[\d.)]$/.test(expr);
+function result(f){
+  if(!full())return say("bad");
+  let r;try{r=calc(expr);if(f)r=fn[f](r)}catch(e){return say("bad")}
+  if(!isFinite(r)){say(/÷0(?![.\d])/.test(expr)||f==="1/x"?"zero":"bad");return}
+  hist.unshift((f?f+"("+expr+")":expr)+" = "+fmt(r));hist=hist.slice(0,30);
+  expr=fmt(r);done=true;say("ok");sound();list();
+}
+function press(k){
+  if(k==="C"){expr="";done=false;say("go")}
+  else if(k==="⌫"){expr=done?"":expr.slice(0,-1);done=false}
+  else if(k==="=")result();
+  else if(fn[k])result(k);
+  else if(k==="%"){
+    const m=expr.match(/^(.*[\d.)])([-+×÷])([\d.]+)$/);
+    try{
+      if(m){let n=Number(m[3])/100,o=m[2];if(o==="+"||o==="-")n*=calc(m[1]);if(n<0){n=-n;o=o==="+"?"-":"+"}expr=m[1]+o+fmt(n)}
+      else expr=fmt(calc(expr)/100);
+      say("go");
+    }catch(e){say("bad")}
+  }
+  else if(["+","-","×","÷","xʸ"].includes(k)){
+    const o=k==="xʸ"?"^":k;
+    if(o==="-"&&(!expr||expr.endsWith("(")))expr+=o;
+    else if(!/[\d.)]$/.test(expr.replace(/[-+×÷^]$/,"")))return say("bad");
+    else{expr=expr.replace(/[-+×÷^]$/,"")+o;say("go")}
+    done=false;
+  }
+  else if(k===")"){if(!full()||expr.split("(").length<=expr.split(")").length)return say("bad");expr+=k;done=false}
+  else{
+    if(done){expr="";done=false}
+    if(expr.length>30)return say("bad");
+    const last=expr.split(/[-+×÷^()]/).pop();
+    if(k==="."){if(last.includes("."))return say("bad");expr+=last?".":"0."}
+    else{
+      if(expr.endsWith(")")||((k==="("||k==="π")&&full()))expr+="×";
+      expr+=k==="π"?fmt(Math.PI):k;
+    }
+    say("go");
+  }
+  $("screen").textContent=expr||"0";$("screen").scrollLeft=1e4;
+}
+function list(){
+  $("hist").replaceChildren(...hist.map(h=>{const li=document.createElement("li"),b=document.createElement("button");b.textContent=h;b.onclick=()=>{if(done){expr="";done=false}if(expr&&!/[-+×÷^(]$/.test(expr))expr="";const v=h.split(" = ").pop();expr+=v.startsWith("-")&&expr?"("+v+")":v;$("screen").textContent=expr};li.append(b);return li}));
+}
+function keys(box,arr){arr.forEach(k=>{const b=document.createElement("button");b.textContent=k;if("÷×-+".includes(k))b.className="op";if(k==="=")b.className="eq";b.onclick=()=>{if(k!=="=")sound("tap");press(k)};$(box).append(b)})}
+keys("sci",["(",")","xʸ","π","sin","cos","tan","n!","log","ln","1/x","√"]);
+keys("pad",["C","⌫","%","÷","7","8","9","×","4","5","6","-","1","2","3","+","±","0","00",".","="]);
+function ui(){
+  document.documentElement.lang=st.en?"en":"ar";document.documentElement.dir=st.en?"ltr":"rtl";
+  $("who").replaceChildren(...T().who.map((w,i)=>new Option(w,i,false,i===st.p)));
+  $("name").value=st.n;$("name").placeholder=st.en?"Your name":"اسمك";$("lang").textContent=st.en?"عربي":"EN";$("mode").textContent=st.en?"Sci":"علمي";
+  document.querySelector(".eq").textContent=st.en?"Don't press me 😤 =":st.f?"أوعي تدوسيني 😤 =":"أوعى تدوسني 😤 =";
+  $("sex").replaceChildren(...(st.en?["Boy","Girl"]:["ولد","بنت"]).map((w,i)=>new Option(w,i,false,i===+st.f)));
+  $("vat").value=st.v??14;$("addv").textContent=st.en?"+ Tax":"+ ضريبة";$("subv").textContent=st.en?"Before tax":"قبل الضريبة";$("snd").textContent=st.m?"🔇":"🔊";
+  $("insT").textContent=st.en?"Egypt social insurance":"حاسبة التأمينات (مصر)";$("wage").placeholder=st.en?"Monthly insured wage":"أجر الاشتراك الشهري";insurance();
+  say("hi");save();
+}
+$("who").onchange=e=>{st.p=+e.target.value;ui()};
+$("name").onchange=e=>{st.n=e.target.value.trim();ui()};
+$("sex").onchange=e=>{st.f=e.target.value==="1";ui()};
+$("lang").onclick=()=>{st.en=!st.en;ui()};
+$("mode").onclick=()=>$("sci").hidden=!$("sci").hidden;
+$("year").value=String(new Date().getFullYear()>=2027?2027:2026);
+$("year").onchange=$("wage").oninput=insurance;
+$("addv").onclick=()=>tax(1);$("subv").onclick=()=>tax(-1);
+$("vat").onchange=e=>{const v=Number(e.target.value);st.v=v>=0&&v<=100?v:14;e.target.value=st.v;save()};
+$("snd").onclick=()=>{st.m=!st.m;$("snd").textContent=st.m?"🔇":"🔊";save()};
+addEventListener("keydown",e=>{if(e.target.tagName==="INPUT"||e.ctrlKey||e.metaKey)return;const k={"*":"×","/":"÷",Enter:"=",Backspace:"⌫",Escape:"C","^":"xʸ"}[e.key]||e.key;if(/^[\d.+\-()%=×÷⌫C]$|^xʸ$/.test(k)){e.preventDefault();press(k)}});
+ui();
+if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js");
+</script>
+</body>
+</html>
